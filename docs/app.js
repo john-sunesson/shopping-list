@@ -1,4 +1,4 @@
-import { bySection, COMMON_WORDS, norm, onList, parseInput, productOf, SECTIONS, storesOf } from './core.js';
+import { bySection, COMMON_WORDS, isUsual, norm, onList, parseInput, productOf, SECTIONS, storesOf } from './core.js';
 import { unseal } from './login.js';
 import { newId, Store } from './store.js';
 import { TEXT } from './text.js';
@@ -12,7 +12,7 @@ const saved = {
 
 let lang = saved.get('lang') === 'en' ? 'en' : 'sv'; // Swedish unless English was chosen in the menu
 let T = TEXT[lang];
-let tab = 'add', login, store, undoOps, showAll = false, hideBag = false, shopStore = saved.get('store') ?? '', editing = null, wakeLock = null;
+let tab = 'add', login, store, undoOps, showAll = false, editUsual = false, hideBag = false, shopStore = saved.get('store') ?? '', editing = null, wakeLock = null;
 try { login = JSON.parse(saved.get('login')); } catch { /* ask for the word */ }
 
 // ---- Logging in ----------------------------------------------------------
@@ -157,11 +157,13 @@ function render() {
 
   // Favourites first, then what is bought again and again. Alphabetical, so
   // each thing keeps its place.
-  const usual = Object.values(s.known).filter(k => k.fav || k.count >= 2)
+  const usual = Object.values(s.known).filter(isUsual)
     .sort((a, b) => (b.fav - a.fav) || a.name.localeCompare(b.name, lang));
+  if (!usual.length) editUsual = false;
   const shown = showAll ? usual : usual.slice(0, 12);
-  draw('usual', !usual.length ? '' : `<h2>${T.usual}</h2><p>${T.usualHint}</p><div class="grid">${shown.map(k => `
-    <button data-act="usual" data-name="${esc(k.name)}" aria-pressed="${!!onList(s, k.name)}">${thumb(k)}<span class="text">${esc(k.name)}${k.store ? `<span class="note">${esc(k.store)}</span>` : ''}</span>${TICK}</button>`).join('')}</div>
+  draw('usual', !usual.length ? '' : `<div class="head"><h2>${T.usual}</h2><button data-act="edit-usual">${editUsual ? T.done : T.change}</button></div>
+    <p>${editUsual ? T.usualEdit : T.usualHint}</p><div class="grid${editUsual ? ' editing' : ''}">${shown.map(k => `
+    <button ${editUsual ? `data-act="drop-usual" aria-label="${esc(T.dropUsual(k.name))}"` : `data-act="usual" aria-pressed="${!!onList(s, k.name)}"`} data-name="${esc(k.name)}">${thumb(k)}<span class="text">${esc(k.name)}${k.store ? `<span class="note">${esc(k.store)}</span>` : ''}</span>${editUsual ? `<span class="cross">${icon('M6 6l12 12M18 6L6 18')}</span>` : TICK}</button>`).join('')}</div>
     ${usual.length > 12 ? `<button data-act="show-all">${showAll ? T.showLess : T.showMore}</button>` : ''}`);
 
   draw('mine', `<h2>${T.mine}</h2>` + (!s.items.length ? `<p>${T.empty}</p>` : `<ul>${s.items.map(i => `
@@ -249,7 +251,7 @@ const itemById = id => store.state.items.find(i => i.id === id);
 function openItem(id) {
   const was = itemById(id);
   if (!was) return;
-  editing = { id, was, photo: was.photo, wasFav: !!productOf(store.state, was.name)?.fav };
+  editing = { id, was, photo: was.photo, wasFav: isUsual(productOf(store.state, was.name)) };
   $('i-name').value = was.name;
   $('i-qty').textContent = was.qty;
   $('i-note').value = was.note;
@@ -320,7 +322,7 @@ function takeOff(item) {
 }
 
 const actions = {
-  tab(el) { tab = el.dataset.tab; saved.set('tab', tab); say(''); render(); scrollTo(0, 0); keepAwake(); },
+  tab(el) { tab = el.dataset.tab; editUsual = false; saved.set('tab', tab); say(''); render(); scrollTo(0, 0); keepAwake(); },
   pick(el) {
     const parts = splitTyped();
     const amount = parts.pop().match(/^\s*\d{1,2}\s+/)?.[0] ?? '';
@@ -332,6 +334,12 @@ const actions = {
     if (item) return takeOff(item);
     store.change({ type: 'add', id: newId(), name });
     say(T.added(name));
+  },
+  'edit-usual'() { editUsual = !editUsual; say(''); render(); },
+  'drop-usual'(el) {
+    const name = el.dataset.name;
+    store.change({ type: 'fav', name, fav: false });
+    say(T.droppedUsual(name), [{ type: 'fav', name, fav: true }]);
   },
   'show-all'() { showAll = !showAll; render(); },
   details(el) { openItem(el.dataset.id); },

@@ -135,6 +135,8 @@ const sameSpelling = (state, store) => storesOf(state).find(s => norm(s) === nor
 
 const productKey = name => 'p:' + norm(name);
 export const productOf = (state, name) => state.known[productKey(name)];
+/** Shown among the things often bought: chosen, or bought again, and not taken away. */
+export const isUsual = known => !!known && !known.hidden && (known.fav || known.count >= 2);
 export const onList = (state, name) => state.items.find(i => i.state !== 'bag' && norm(i.name) === norm(name));
 
 // Products are remembered with their details, so adding one again needs one tap.
@@ -144,7 +146,7 @@ function remember(state, item, extra = {}) {
   state.known[key] = { ...old, name: item.name, note: item.note, swap: item.swap, section: item.section, photo: item.photo, store: item.store ?? '', ...extra };
   const keys = Object.keys(state.known);
   if (keys.length > 500) {
-    const drop = keys.filter(k => k !== key && !state.known[k].fav).sort((a, b) => (state.known[a].last ?? 0) - (state.known[b].last ?? 0))[0];
+    const drop = keys.filter(k => k !== key && !isUsual(state.known[k])).sort((a, b) => (state.known[a].last ?? 0) - (state.known[b].last ?? 0))[0];
     if (drop) delete state.known[drop];
   }
 }
@@ -199,7 +201,8 @@ export function applyOp(state, op) {
       const c = clean(op);
       if (!c.name) return;
       const k = productOf(state, c.name);
-      if (k) k.fav = !!op.fav;
+      // Taking it away only hides the button; the note, photo and store are kept for next time.
+      if (k) { k.hidden = !op.fav; if (op.fav && k.count < 2) k.fav = true; }
       else if (op.fav) remember(state, { name: c.name, note: '', swap: '', photo: '', section: categorise(c.name) }, { fav: true });
       return;
     }

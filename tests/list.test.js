@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, parseInput, productOf, SECTIONS, storesOf } from '../docs/core.js';
+import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, isUsual, parseInput, productOf, SECTIONS, storesOf } from '../docs/core.js';
 import { seal, unseal } from '../docs/login.js';
 import { Store } from '../docs/store.js';
 import { TEXT } from '../docs/text.js';
@@ -85,6 +85,18 @@ test('a special store is remembered, and spelled one way', () => {
   assert.deepEqual(storesOf(s), ['Djurkliniken']);
   applyOp(s, { type: 'edit', id: 'item-3', patch: { store: '' } });
   assert.equal(productOf(s, 'Veterinärfoder').store, '');
+});
+
+test('something can be taken away from the often bought, and its details are kept', () => {
+  const s = make(add('item-1', 'Oboy', { note: 'Gul' }), { type: 'remove', id: 'item-1' }, add('item-2', 'Oboy'), { type: 'remove', id: 'item-2' });
+  assert.ok(isUsual(productOf(s, 'Oboy')));
+  applyOp(s, { type: 'fav', name: 'Oboy', fav: false });
+  assert.ok(!isUsual(productOf(s, 'Oboy')));
+  applyOp(s, add('item-3', 'Oboy'));
+  assert.equal(s.items[0].note, 'Gul');
+  assert.ok(!isUsual(productOf(s, 'Oboy')), 'stays away when bought again');
+  applyOp(s, { type: 'fav', name: 'Oboy', fav: true });
+  assert.ok(isUsual(productOf(s, 'Oboy')));
 });
 
 test('finishing in one store leaves the other stores alone', () => {
