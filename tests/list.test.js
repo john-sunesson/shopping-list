@@ -1,0 +1,146 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyOp, bySection, categorise, emptyState, parseInput, productOf, SECTIONS } from '../docs/core.js';
+import { seal, unseal } from '../docs/login.js';
+import { Store } from '../docs/store.js';
+import { startDev } from '../scripts/dev.js';
+
+const dev = await startDev();
+after(() => dev.server.close());
+
+const make = (...ops) => { const s = emptyState(); ops.forEach(op => applyOp(s, op)); return s; };
+const add = (id, name, more) => ({ type: 'add', id, name, ...more });
+const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
+const phone = (storage = memory()) => {
+  const s = new Store(dev.login, storage);
+  return s;
+};
+const names = store => store.state.items.map(i => i.name).sort();
+
+test('products land in the right section, in Swedish and English', () => {
+  const cases = {
+    mjölk: 'dairy', 'laktosfri mjölk': 'dairy', bröd: 'bakery', äppeljuice: 'drinks', apelsinjuice: 'drinks', 'orange juice': 'drinks',
+    mjölkchoklad: 'snacks', schampo: 'hygiene', toapapper: 'household', toalettpapper: 'household', glass: 'frozen', vaniljglass: 'frozen',
+    'frysta ärtor': 'frozen', tomater: 'produce', 'krossade tomater': 'pantry', ost: 'dairy', 'chips med ost': 'snacks', alvedon: 'pharmacy',
+    kattmat: 'pets', strumpor: 'things', 'peanut butter': 'pantry', 'ice cream': 'frozen', milk: 'dairy', kycklingfilé: 'meat',
+    leverpastej: 'meat', 'Ketchup Heinz': 'pantry', pastasås: 'pantry', hamburgerbröd: 'bakery', frost: 'other', xyzzy: 'other',
+  };
+  for (const [name, section] of Object.entries(cases)) assert.equal(categorise(name), section, name);
+});
+
+test('amounts and several items in one go', () => {
+  assert.deepEqual(parseInput('2 mjölk, bröd,  bananer x3'), [{ name: 'Mjölk', qty: 2 }, { name: 'Bröd', qty: 1 }, { name: 'Bananer', qty: 3 }]);
+  assert.deepEqual(parseInput('1,5 l mjölk'), [{ name: '1,5 l mjölk', qty: 1 }]);
+  assert.deepEqual(parseInput('500 g färs'), [{ name: '500 g färs', qty: 1 }]);
+  assert.deepEqual(parseInput(' , '), []);
+});
+
+test('the list follows the walking order, which can be changed', () => {
+  const s = make(add('item-1', 'Glass'), add('item-2', 'Mjölk'), add('item-3', 'Äpplen'));
+  assert.deepEqual(bySection(s).map(g => g.section), ['produce', 'dairy', 'frozen']);
+  applyOp(s, { type: 'order', order: ['dairy', 'nonsense', 'dairy'] });
+  assert.equal(s.order.length, SECTIONS.length);
+  assert.deepEqual(bySection(s).map(g => g.section), ['dairy', 'produce', 'frozen']);
+});
+
+test('the same thing is never on the list twice, but can be added once it is in the bag', () => {
+  const s = make(add('item-1', 'Mjölk'), add('item-2', ' mjölk '));
+  assert.equal(s.items.length, 1);
+  applyOp(s, { type: 'state', id: 'item-1', state: 'bag' });
+  applyOp(s, add('item-3', 'Mjölk'));
+  assert.equal(s.items.length, 2);
+});
+
+test('details and a corrected section are remembered for next time', () => {
+  const s = make(add('item-1', 'Oboy'));
+  assert.equal(s.items[0].section, 'other');
+  applyOp(s, { type: 'edit', id: 'item-1', patch: { section: 'drinks', note: 'The yellow one', swap: 'no' } });
+  applyOp(s, { type: 'remove', id: 'item-1' });
+  applyOp(s, add('item-2', 'oboy'));
+  assert.equal(s.items[0].section, 'drinks');
+  assert.equal(s.items[0].note, 'The yellow one');
+  assert.equal(s.items[0].swap, 'no');
+  assert.equal(productOf(s, 'OBOY').count, 2);
+});
+
+test('finishing clears the bag and keeps what was not found', () => {
+  const s = make(add('item-1', 'Mjölk'), add('item-2', 'Bröd'), add('item-3', 'Ost'),
+    { type: 'state', id: 'item-1', state: 'bag' }, { type: 'state', id: 'item-2', state: 'missing' }, { type: 'finish', ids: ['item-1'] });
+  assert.deepEqual(s.items.map(i => [i.name, i.state, i.missed]), [['Bröd', 'need', true], ['Ost', 'need', false]]);
+});
+
+test('bad changes are ignored', () => {
+  const s = make(add('x', 'Too short id'), { type: 'nope' }, { type: 'edit', id: 'gone-1' }, add('item-1', 'Ok', { qty: 1e9, section: 'bad', swap: 'bad' }),
+    { type: 'state', id: 'item-1', state: 'bad' });
+  assert.equal(s.items.length, 1);
+  assert.deepEqual([s.items[0].qty, s.items[0].section, s.items[0].state], [99, 'other', 'need']);
+});
+
+test('the family word unlocks the key, whatever the capitals; a wrong word does not', async () => {
+  const sealed = await seal('secret-key', 'Blå Hunden');
+  assert.equal(await unseal(sealed, ' blåhunden '), 'secret-key');
+  assert.equal(await unseal(sealed, 'wrong'), null);
+  assert.ok(!JSON.stringify(sealed).includes('secret-key'));
+});
+
+test('two phones changing the list at the same moment both get through', async () => {
+  dev.files.clear();
+  const a = phone(), b = phone();
+  a.change(add('item-a1', 'Mjölk'));
+  b.change(add('item-b1', 'Bröd'));
+  await Promise.all([a.sync(), b.sync()]);
+  await Promise.all([a.sync(), b.sync()]);
+  assert.deepEqual(names(a), ['Bröd', 'Mjölk']);
+  assert.deepEqual(names(b), ['Bröd', 'Mjölk']);
+  b.change({ type: 'state', id: 'item-a1', state: 'bag' });
+  await b.sync();
+  await a.sync();
+  assert.equal(a.state.items.find(i => i.id === 'item-a1').state, 'bag');
+  clearTimeout(a.timer); clearTimeout(b.timer);
+});
+
+test('changes made without signal survive closing the page and are sent later', async () => {
+  dev.files.clear();
+  const disk = memory();
+  const offline = new Store({ ...dev.login, api: 'http://localhost:1' }, disk);
+  offline.change(add('item-1', 'Ägg'));
+  clearTimeout(offline.timer);
+  await offline.sync();
+  assert.equal(offline.status, 'offline');
+  assert.deepEqual(names(offline), ['Ägg']);
+  const reopened = phone(disk);
+  assert.deepEqual(names(reopened), ['Ägg']);
+  await reopened.sync();
+  assert.equal(reopened.status, 'ok');
+  const other = phone();
+  await other.sync();
+  assert.deepEqual(names(other), ['Ägg']);
+});
+
+test('a save whose answer was lost is not counted twice', async () => {
+  dev.files.clear();
+  const disk = memory();
+  const a = phone(disk);
+  a.change(add('item-1', 'Ost'));
+  clearTimeout(a.timer);
+  const queued = disk.getItem('shop.pending');
+  await a.sync();
+  disk.setItem('shop.pending', queued);
+  const again = phone(disk);
+  await again.sync();
+  assert.equal(again.state.items.length, 1);
+  assert.equal(productOf(again.state, 'Ost').count, 1);
+});
+
+test('an expired key is reported, and the list stays visible', async () => {
+  dev.files.clear();
+  const disk = memory();
+  const a = phone(disk);
+  a.change(add('item-1', 'Te'));
+  clearTimeout(a.timer);
+  await a.sync();
+  const expired = new Store({ ...dev.login, token: 'old' }, disk);
+  await expired.sync();
+  assert.equal(expired.status, 'login');
+  assert.deepEqual(names(expired), ['Te']);
+});

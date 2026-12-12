@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shopping list</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'">
+<meta name="theme-color" content="#1f4e8c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shopping">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<main id="login" hidden>
+  <img src="icon-192.png" alt="" width="96" height="96">
+  <h1 data-t="title"></h1>
+  <form id="login-form">
+    <label for="word" data-t="word"></label>
+    <input id="word" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <button class="primary" data-t="open"></button>
+    <p id="login-msg" role="status"></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <h1 id="heading"></h1>
+    <span id="status" role="status"></span>
+    <button id="open-settings" class="icon" data-act="settings" data-label="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+
+  <main id="add-view">
+    <form id="add-form">
+      <label for="what" data-t="what"></label>
+      <div class="row">
+        <input id="what" autocomplete="off" enterkeyhint="done" maxlength="300">
+        <button class="primary" data-t="add"></button>
+      </div>
+      <div id="suggest"></div>
+      <p id="said" role="status"></p>
+    </form>
+    <section id="usual"></section>
+    <section id="mine"></section>
+  </main>
+
+  <main id="shop-view" hidden></main>
+
+  <nav>
+    <button id="tab-add" data-act="tab" data-tab="add">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-t="tabAdd"></span>
+    </button>
+    <button id="tab-shop" data-act="tab" data-tab="shop">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14l1 11H4zM8 9a4 4 0 0 1 8 0"/></svg><span data-t="tabShop"></span>
+    </button>
+  </nav>
+</div>
+
+<div id="undo" hidden><span id="undo-text"></span><button data-act="undo" data-t="undo"></button></div>
+
+<dialog id="item">
+  <form id="item-form" method="dialog">
+    <label for="i-name" data-t="name"></label>
+    <input id="i-name" maxlength="80" autocomplete="off" required>
+    <span class="label" data-t="howMany"></span>
+    <div class="stepper">
+      <button type="button" data-act="less" data-label="fewer">−</button>
+      <output id="i-qty">1</output>
+      <button type="button" data-act="more" data-label="plus">+</button>
+    </div>
+    <label for="i-note" data-t="which"></label>
+    <input id="i-note" maxlength="200" autocomplete="off">
+    <span class="label" data-t="photo"></span>
+    <div class="photo">
+      <img id="i-photo" alt="" hidden>
+      <input id="i-file" type="file" accept="image/*">
+      <label class="button" for="i-file" data-t="takePhoto"></label>
+      <button type="button" id="i-nophoto" data-act="nophoto" data-t="removePhoto"></button>
+    </div>
+    <p id="i-msg" role="status"></p>
+    <label for="i-swap" data-t="ifGone"></label>
+    <select id="i-swap"></select>
+    <label for="i-section" data-t="section"></label>
+    <select id="i-section"></select>
+    <label class="check"><input id="i-fav" type="checkbox"> <span data-t="keepUsual"></span></label>
+    <button class="primary" data-t="save"></button>
+    <button type="button" id="i-missing" data-act="missing"></button>
+    <button type="button" data-act="close" data-t="cancel"></button>
+    <button type="button" class="danger" data-act="remove" data-t="remove"></button>
+  </form>
+</dialog>
+
+<dialog id="finish">
+  <h2 data-t="finishQ"></h2>
+  <p data-t="finishText"></p>
+  <button class="primary" data-act="finish-yes" data-t="finishYes"></button>
+  <button data-act="close" data-t="cancel"></button>
+</dialog>
+
+<dialog id="settings">
+  <h2 data-t="settings"></h2>
+  <label for="s-lang" data-t="language"></label>
+  <select id="s-lang"><option value="sv">Svenska</option><option value="en">English</option></select>
+  <div id="install">
+    <h3 data-t="install"></h3>
+    <p data-t="installText"></p>
+    <button data-act="install" data-t="installDo"></button>
+    <p id="install-how" role="status" hidden></p>
+  </div>
+  <h3 data-t="share"></h3>
+  <p data-t="shareText"></p>
+  <button data-act="share" data-tab="add" data-t="shareAdd"></button>
+  <button data-act="share" data-tab="shop" data-t="shareShop"></button>
+  <p id="s-msg" role="status"></p>
+  <h3 data-t="walk"></h3>
+  <p data-t="walkText"></p>
+  <ol id="s-order"></ol>
+  <h3 data-t="saved"></h3>
+  <p data-t="savedText"></p>
+  <ul id="s-known"></ul>
+  <button class="primary" data-act="close" data-t="done"></button>
+</dialog>
+</body>
+</html>
