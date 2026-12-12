@@ -1,4 +1,4 @@
-import { bySection, COMMON_WORDS, norm, onList, parseInput, productOf, SECTIONS } from './core.js';
+import { bySection, COMMON_WORDS, norm, onList, parseInput, productOf, SECTIONS, storesOf } from './core.js';
 import { unseal } from './login.js';
 import { newId, Store } from './store.js';
 import { TEXT } from './text.js';
@@ -12,7 +12,7 @@ const saved = {
 
 let lang = saved.get('lang') ?? (navigator.language.startsWith('sv') ? 'sv' : 'en');
 let T = TEXT[lang];
-let tab = 'add', login, store, undoOps, showAll = false, hideBag = false, editing = null, wakeLock = null;
+let tab = 'add', login, store, undoOps, showAll = false, hideBag = false, shopStore = saved.get('store') ?? '', editing = null, wakeLock = null;
 try { login = JSON.parse(saved.get('login')); } catch { /* ask for the word */ }
 
 // ---- Logging in ----------------------------------------------------------
@@ -99,6 +99,7 @@ function texts() {
   document.title = T.title;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
   for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
+  $('i-newstore').placeholder = T.storeName;
   $('i-swap').innerHTML = ['', 'ok', 'no'].map(v => `<option value="${v}">${T.swap[v]}</option>`).join('');
   $('i-section').innerHTML = SECTIONS.map(s => `<option value="${s}">${T.sections[s]}</option>`).join('');
   $('s-lang').value = lang;
@@ -137,13 +138,21 @@ const thumb = i => (i.photo ? `<img class="thumb" data-photo="${esc(i.photo)}" a
 const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const TICK = `<span class="tick">${icon('M5 13l5 5 9-11')}</span>`;
 
+const storeOf = i => i.store ?? '';
+/** The store being shopped in; back to the usual shop when nothing is left for a special one. */
+const currentStore = () => (store.state.items.some(i => storeOf(i) === shopStore) ? shopStore : '');
+
 function render() {
   const s = store.state;
   $('add-view').hidden = tab !== 'add';
   $('shop-view').hidden = tab !== 'shop';
   for (const t of ['add', 'shop']) $('tab-' + t).setAttribute('aria-current', t === tab ? 'page' : 'false');
-  const inBag = s.items.filter(i => i.state === 'bag').length;
-  $('heading').textContent = tab === 'shop' && s.items.length ? T.progress(inBag, s.items.length) : T.title;
+  // Special stores that have something on the list right now. Without any, shopping looks as usual.
+  const stores = [...new Set(s.items.map(storeOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang));
+  const here = currentStore();
+  const items = s.items.filter(i => storeOf(i) === here);
+  const inBag = items.filter(i => i.state === 'bag').length;
+  $('heading').textContent = tab === 'shop' && items.length ? T.progress(inBag, items.length) : T.title;
   $('status').textContent = store.status === 'offline' ? T.offline : store.status === 'login' ? T.loginOld : '';
 
   // Favourites first, then what is bought again and again. Alphabetical, so
@@ -152,12 +161,12 @@ function render() {
     .sort((a, b) => (b.fav - a.fav) || a.name.localeCompare(b.name, lang));
   const shown = showAll ? usual : usual.slice(0, 12);
   draw('usual', !usual.length ? '' : `<h2>${T.usual}</h2><p>${T.usualHint}</p><div class="grid">${shown.map(k => `
-    <button data-act="usual" data-name="${esc(k.name)}" aria-pressed="${!!onList(s, k.name)}">${thumb(k)}<span class="text">${esc(k.name)}</span>${TICK}</button>`).join('')}</div>
+    <button data-act="usual" data-name="${esc(k.name)}" aria-pressed="${!!onList(s, k.name)}">${thumb(k)}<span class="text">${esc(k.name)}${k.store ? `<span class="note">${esc(k.store)}</span>` : ''}</span>${TICK}</button>`).join('')}</div>
     ${usual.length > 12 ? `<button data-act="show-all">${showAll ? T.showLess : T.showMore}</button>` : ''}`);
 
   draw('mine', `<h2>${T.mine}</h2>` + (!s.items.length ? `<p>${T.empty}</p>` : `<ul>${s.items.map(i => `
     <li class="${i.state}"><button data-act="details" data-id="${esc(i.id)}">${thumb(i)}
-      <span class="text"><span class="name">${qty(i)}${esc(i.name)}</span>${i.note ? `<span class="note">${esc(i.note)}</span>` : ''}</span>
+      <span class="text"><span class="name">${qty(i)}${esc(i.name)}</span>${i.note ? `<span class="note">${esc(i.note)}</span>` : ''}${i.store ? `<span class="note">${esc(T.onlyAt(i.store))}</span>` : ''}</span>
       <span class="state">${T[i.state]}</span></button></li>`).join('')}</ul>`));
 
   const shopRow = i => `
@@ -168,11 +177,13 @@ function render() {
         ${i.swap ? `<span class="swap ${i.swap}">${T.swap[i.swap]}</span>` : ''}
         ${i.state === 'missing' ? `<span class="note">${T.missing}</span>` : i.missed && i.state === 'need' ? `<span class="note">${T.missed}</span>` : ''}</span></button>
       <button class="icon" data-act="details" data-id="${esc(i.id)}" aria-label="${esc(T.details(i.name))}">${icon('M5 12h.01M12 12h.01M19 12h.01')}</button></li>`;
-  draw('shop-view', !s.items.length ? `<p class="empty">${T.shopEmpty}</p>` : `
+  const picker = !stores.length ? '' : `<div class="stores"><p>${T.whichStore}</p>${['', ...stores].map(name => `
+    <button data-act="store" data-store="${esc(name)}" aria-pressed="${name === here}">${esc(name || T.anyStore)} (${s.items.filter(i => storeOf(i) === name && i.state !== 'bag').length})</button>`).join('')}</div>`;
+  draw('shop-view', !items.length ? `${picker}<p class="empty">${stores.length ? T.storeEmpty : T.shopEmpty}</p>` : `${picker}
     <label class="check"><input id="hide-bag" type="checkbox" ${hideBag ? 'checked' : ''}> <span>${T.hide}</span></label>
-    ${bySection(s).map(g => {
-      const items = hideBag ? g.items.filter(i => i.state !== 'bag') : g.items;
-      return items.length ? `<section><h2>${T.sections[g.section]}</h2><ul>${items.map(shopRow).join('')}</ul></section>` : '';
+    ${bySection(s, items).map(g => {
+      const rows = hideBag ? g.items.filter(i => i.state !== 'bag') : g.items;
+      return rows.length ? `<section><h2>${T.sections[g.section]}</h2><ul>${rows.map(shopRow).join('')}</ul></section>` : '';
     }).join('')}
     ${inBag ? `<button class="primary finish" data-act="finish">${T.finish}</button>` : ''}`);
 
@@ -232,6 +243,7 @@ $('add-form').addEventListener('submit', e => { e.preventDefault(); addText($('w
 
 // ---- One item ------------------------------------------------------------
 
+const NEW_STORE = '+'.repeat(41); // longer than any store name can be
 const itemById = id => store.state.items.find(i => i.id === id);
 
 function openItem(id) {
@@ -242,6 +254,11 @@ function openItem(id) {
   $('i-qty').textContent = was.qty;
   $('i-note').value = was.note;
   $('i-swap').value = was.swap;
+  $('i-store').innerHTML = [['', T.anyStore], ...storesOf(store.state).map(n => [n, n])].map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')
+    + `<option value="${esc(NEW_STORE)}">${T.newStore}</option>`;
+  $('i-store').value = storeOf(was);
+  $('i-newstore').value = '';
+  $('i-newstore').hidden = true;
   $('i-section').value = was.section;
   $('i-fav').checked = editing.wasFav;
   $('i-missing').textContent = was.state === 'missing' ? T.unsetMissing : T.setMissing;
@@ -262,9 +279,10 @@ function drawItemPhoto() {
 
 $('item-form').addEventListener('submit', () => {
   const now = { name: $('i-name').value.trim(), qty: +$('i-qty').textContent, note: $('i-note').value.trim(),
-    swap: $('i-swap').value, section: $('i-section').value, photo: editing.photo };
+    swap: $('i-swap').value, section: $('i-section').value, photo: editing.photo,
+    store: $('i-store').value === NEW_STORE ? $('i-newstore').value.trim() || storeOf(editing.was) : $('i-store').value };
   // Only what was changed here, so a change from the other phone is not undone.
-  const patch = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== editing.was[k] && !(k === 'name' && !v)));
+  const patch = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== (editing.was[k] ?? '') && !(k === 'name' && !v)));
   if (Object.keys(patch).length) store.change({ type: 'edit', id: editing.id, patch });
   const name = itemById(editing.id)?.name ?? editing.was.name;
   if ($('i-fav').checked !== editing.wasFav) store.change({ type: 'fav', name, fav: $('i-fav').checked });
@@ -317,6 +335,7 @@ const actions = {
   },
   'show-all'() { showAll = !showAll; render(); },
   details(el) { openItem(el.dataset.id); },
+  store(el) { shopStore = el.dataset.store; saved.set('store', shopStore); render(); scrollTo(0, 0); },
   bag(el) {
     const item = itemById(el.dataset.id);
     if (!item) return;
@@ -339,7 +358,8 @@ const actions = {
   'finish-yes'() {
     $('finish').close();
     say('');
-    store.change({ type: 'finish', ids: store.state.items.filter(i => i.state === 'bag').map(i => i.id) });
+    const here = currentStore();
+    store.change({ type: 'finish', store: here, ids: store.state.items.filter(i => i.state === 'bag' && storeOf(i) === here).map(i => i.id) });
     scrollTo(0, 0);
   },
   settings() { $('s-msg').textContent = ''; $('settings').showModal(); $('settings').scrollTop = 0; },
@@ -372,6 +392,10 @@ document.addEventListener('click', e => {
   if (el) actions[el.dataset.act]?.(el);
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'i-store') {
+    $('i-newstore').hidden = e.target.value !== NEW_STORE;
+    if (!$('i-newstore').hidden) $('i-newstore').focus();
+  }
   if (e.target.id === 'hide-bag') { hideBag = e.target.checked; render(); }
   if (e.target.id === 's-lang') { lang = e.target.value; T = TEXT[lang]; saved.set('lang', lang); texts(); render(); }
 });

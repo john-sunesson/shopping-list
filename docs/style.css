@@ -64,6 +64,10 @@ header .icon { color: #fff; }
 .bag .state { color: var(--green); font-weight: 650; }
 .missing .state { color: var(--red); font-weight: 650; }
 
+.stores { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
+.stores p { width: 100%; font-weight: 600; }
+.stores button { overflow-wrap: anywhere; text-align: start; }
+.stores [aria-pressed=true] { background: var(--blue); color: var(--on-blue); border-color: var(--blue); font-weight: 650; }
 #shop-view > .check { padding: 4px 16px; }
 #shop-view h2 { background: var(--panel); padding: 10px 16px; font-size: 18px; }
 #shop-view li { display: flex; align-items: center; border-bottom: 1px solid var(--line); }

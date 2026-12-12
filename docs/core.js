@@ -51,7 +51,7 @@ const WORDS = {
     rengöringsmedel fönsterputs svamp disk glödlampa glödlampor batterier tändstickor ljus värmeljus kaffefilter näsdukar
     toilet paper kitchen roll paper towels detergent dish soap fabric softener bin bags trash bags foil
     napkins cleaner bulb bulbs batteries candles tissues coffee filters`,
-  pets: `kattmat hundmat kattsand hundgodis kattgodis fågelmat hö
+  pets: `foder kattfoder hundfoder veterinärfoder kattmat hundmat kattsand hundgodis kattgodis fågelmat hö
     cat food dog food cat litter pet food`,
   things: `strumpor kalsonger trosor tröja byxor skor mössa vantar penna pennor block anteckningsbok tejp lim laddare hörlurar
     present bok leksak garn
@@ -120,9 +120,16 @@ function clean(p) {
   if (p.qty !== undefined && Number.isFinite(+p.qty)) out.qty = Math.min(99, Math.max(1, Math.round(+p.qty)));
   if (SWAPS.includes(p.swap)) out.swap = p.swap;
   if (SECTIONS.includes(p.section)) out.section = p.section;
+  if (p.store !== undefined) out.store = str(p.store, 40);
   if (p.photo === '' || ID.test(p.photo ?? '')) out.photo = p.photo;
   return out;
 }
+
+/** The special stores in use, each once. Items without one can be bought in the usual shop. */
+export const storesOf = state => [...new Set([...state.items, ...Object.values(state.known)].map(x => x.store).filter(Boolean))].sort();
+
+// "djurkliniken" and "Djurkliniken" are the same store: keep the spelling already in use.
+const sameSpelling = (state, store) => storesOf(state).find(s => norm(s) === norm(store)) ?? store;
 
 const productKey = name => 'p:' + norm(name);
 export const productOf = (state, name) => state.known[productKey(name)];
@@ -132,7 +139,7 @@ export const onList = (state, name) => state.items.find(i => i.state !== 'bag' &
 function remember(state, item, extra = {}) {
   const key = productKey(item.name);
   const old = state.known[key] ?? { count: 0, fav: false };
-  state.known[key] = { ...old, name: item.name, note: item.note, swap: item.swap, section: item.section, photo: item.photo, ...extra };
+  state.known[key] = { ...old, name: item.name, note: item.note, swap: item.swap, section: item.section, photo: item.photo, store: item.store ?? '', ...extra };
   const keys = Object.keys(state.known);
   if (keys.length > 500) {
     const drop = keys.filter(k => k !== key && !state.known[k].fav).sort((a, b) => (state.known[a].last ?? 0) - (state.known[b].last ?? 0))[0];
@@ -151,6 +158,7 @@ export function applyOp(state, op) {
       const added = {
         id: op.id, state: 'need', missed: false, name: c.name, qty: c.qty ?? 1,
         note: c.note ?? k.note ?? '', swap: c.swap ?? k.swap ?? '', photo: c.photo ?? k.photo ?? '',
+        store: sameSpelling(state, c.store ?? k.store ?? ''),
         section: c.section ?? k.section ?? categorise(c.name),
       };
       state.items.push(added);
@@ -160,6 +168,7 @@ export function applyOp(state, op) {
     case 'edit': {
       if (!item) return;
       const c = clean(op.patch ?? {});
+      if (c.store) c.store = sameSpelling(state, c.store);
       const renamed = c.name && norm(c.name) !== norm(item.name);
       if (renamed && onList(state, c.name)) delete c.name;
       const old = productOf(state, item.name);
@@ -180,7 +189,8 @@ export function applyOp(state, op) {
       // Only what this phone saw in the bag; what was not found stays for next time.
       const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
       state.items = state.items.filter(i => !(i.state === 'bag' && ids.has(i.id)));
-      for (const i of state.items) if (i.state === 'missing') Object.assign(i, { state: 'need', missed: true });
+      // "Not found" is only settled for the store that was visited.
+      for (const i of state.items) if (i.state === 'missing' && (op.store === undefined || (i.store ?? '') === op.store)) Object.assign(i, { state: 'need', missed: true });
       return;
     }
     case 'fav': {
@@ -202,8 +212,8 @@ export function applyOp(state, op) {
 }
 
 /** Items grouped by section in walking order, empty sections left out. */
-export function bySection(state) {
+export function bySection(state, items = state.items) {
   return state.order
-    .map(section => ({ section, items: state.items.filter(i => i.section === section) }))
+    .map(section => ({ section, items: items.filter(i => i.section === section) }))
     .filter(g => g.items.length);
 }

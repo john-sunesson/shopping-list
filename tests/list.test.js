@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOp, bySection, categorise, emptyState, parseInput, productOf, SECTIONS } from '../docs/core.js';
+import { applyOp, bySection, categorise, emptyState, parseInput, productOf, SECTIONS, storesOf } from '../docs/core.js';
 import { seal, unseal } from '../docs/login.js';
 import { Store } from '../docs/store.js';
 import { startDev } from '../scripts/dev.js';
@@ -22,7 +22,7 @@ test('products land in the right section, in Swedish and English', () => {
     mjölk: 'dairy', 'laktosfri mjölk': 'dairy', bröd: 'bakery', äppeljuice: 'drinks', apelsinjuice: 'drinks', 'orange juice': 'drinks',
     mjölkchoklad: 'snacks', schampo: 'hygiene', toapapper: 'household', toalettpapper: 'household', glass: 'frozen', vaniljglass: 'frozen',
     'frysta ärtor': 'frozen', tomater: 'produce', 'krossade tomater': 'pantry', ost: 'dairy', 'chips med ost': 'snacks', alvedon: 'pharmacy',
-    kattmat: 'pets', strumpor: 'things', 'peanut butter': 'pantry', 'ice cream': 'frozen', milk: 'dairy', kycklingfilé: 'meat',
+    kattmat: 'pets', veterinärfoder: 'pets', strumpor: 'things', 'peanut butter': 'pantry', 'ice cream': 'frozen', milk: 'dairy', kycklingfilé: 'meat',
     leverpastej: 'meat', 'Ketchup Heinz': 'pantry', pastasås: 'pantry', hamburgerbröd: 'bakery', frost: 'other', xyzzy: 'other',
   };
   for (const [name, section] of Object.entries(cases)) assert.equal(categorise(name), section, name);
@@ -67,6 +67,23 @@ test('finishing clears the bag and keeps what was not found', () => {
   const s = make(add('item-1', 'Mjölk'), add('item-2', 'Bröd'), add('item-3', 'Ost'),
     { type: 'state', id: 'item-1', state: 'bag' }, { type: 'state', id: 'item-2', state: 'missing' }, { type: 'finish', ids: ['item-1'] });
   assert.deepEqual(s.items.map(i => [i.name, i.state, i.missed]), [['Bröd', 'need', true], ['Ost', 'need', false]]);
+});
+
+test('a special store is remembered, and spelled one way', () => {
+  const s = make(add('item-1', 'Veterinärfoder'), add('item-2', 'Mjölk'), { type: 'edit', id: 'item-1', patch: { store: 'Djurkliniken' } },
+    { type: 'remove', id: 'item-1' }, add('item-3', 'veterinärfoder'), add('item-4', 'Kattgodis', { store: ' djurkliniken ' }));
+  assert.deepEqual(s.items.map(i => [i.id, i.store]), [['item-2', ''], ['item-3', 'Djurkliniken'], ['item-4', 'Djurkliniken']]);
+  assert.deepEqual(storesOf(s), ['Djurkliniken']);
+  applyOp(s, { type: 'edit', id: 'item-3', patch: { store: '' } });
+  assert.equal(productOf(s, 'Veterinärfoder').store, '');
+});
+
+test('finishing in one store leaves the other stores alone', () => {
+  const s = make(add('item-1', 'Mjölk'), add('item-2', 'Bröd'), add('item-3', 'Foder', { store: 'Vet' }), add('item-4', 'Sand', { store: 'Vet' }),
+    { type: 'state', id: 'item-1', state: 'bag' }, { type: 'state', id: 'item-2', state: 'missing' },
+    { type: 'state', id: 'item-3', state: 'bag' }, { type: 'state', id: 'item-4', state: 'missing' },
+    { type: 'finish', store: '', ids: ['item-1'] });
+  assert.deepEqual(s.items.map(i => [i.name, i.state]), [['Bröd', 'need'], ['Foder', 'bag'], ['Sand', 'missing']]);
 });
 
 test('bad changes are ignored', () => {
