@@ -10,7 +10,7 @@ const saved = {
   set: (k, v) => { try { localStorage.setItem('shop.' + k, v); } catch { /* private mode: works until closed */ } },
 };
 
-let lang = saved.get('lang') ?? (navigator.language.startsWith('sv') ? 'sv' : 'en');
+let lang = saved.get('lang') === 'en' ? 'en' : 'sv'; // Swedish unless English was chosen in the menu
 let T = TEXT[lang];
 let tab = 'add', login, store, undoOps, showAll = false, hideBag = false, shopStore = saved.get('store') ?? '', editing = null, wakeLock = null;
 try { login = JSON.parse(saved.get('login')); } catch { /* ask for the word */ }
@@ -231,7 +231,7 @@ function suggest() {
   let hits = [];
   if (q.length >= 2) {
     const known = Object.values(store.state.known).sort((a, b) => b.count - a.count).map(k => k.name).filter(n => norm(n).includes(q));
-    const common = COMMON_WORDS.filter(w => w.startsWith(q)).map(w => w[0].toUpperCase() + w.slice(1));
+    const common = COMMON_WORDS[lang].filter(w => w.startsWith(q)).map(w => w[0].toUpperCase() + w.slice(1));
     const mine = new Set(known.map(norm));
     hits = [...known, ...common.filter(n => !mine.has(norm(n)))].slice(0, 5);
   }

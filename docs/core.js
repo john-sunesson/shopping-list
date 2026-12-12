@@ -5,7 +5,7 @@
 export const SECTIONS = ['produce', 'bakery', 'meat', 'dairy', 'pantry', 'snacks', 'drinks',
   'hygiene', 'pharmacy', 'household', 'pets', 'things', 'frozen', 'other'];
 
-// Swedish and English. Words are matched whole, or as the end of a longer word
+// Swedish, then English after the |. Words are matched whole, or as the end of a longer word
 // (Swedish compounds: "äppeljuice" is a juice), see categorise().
 const WORDS = {
   produce: `frukt grönsaker äpple äpplen banan bananer apelsin apelsiner clementin clementiner mandarin päron citron citroner
@@ -13,60 +13,62 @@ const WORDS = {
     tomat tomater körsbärstomater gurka sallad isbergssallad paprika morot morötter potatis sötpotatis lök purjolök rödlök vitlök
     broccoli blomkål vitkål spenat majskolv svamp champinjoner zucchini squash aubergine selleri rädisor ingefära basilika persilja dill
     koriander gräslök ruccola
-    fruit vegetables apple apples banana bananas orange oranges pear pears lemon lemons grapes strawberries blueberries raspberries
+    | fruit vegetables apple apples banana bananas orange oranges pear pears lemon lemons grapes strawberries blueberries raspberries
     pineapple avocado peach plum tomato tomatoes cucumber lettuce salad pepper peppers carrot carrots potato potatoes onion onions
     garlic cauliflower cabbage spinach mushrooms ginger basil parsley`,
   bakery: `bröd limpa fralla frallor baguette bullar kanelbullar hamburgerbröd korvbröd tunnbröd pitabröd tortillabröd rostbröd
     knäckebröd croissant bulle munkar kaka tårta muffins skorpor
-    bread buns rolls bagel bagels toast cake pita donuts`,
+    | bread buns rolls bagel bagels toast cake pita donuts`,
   meat: `kött köttfärs färs blandfärs nötfärs kyckling kycklingfilé korv falukorv prinskorv köttbullar bacon skinka salami fläskfilé
     biff entrecote kotlett kotletter lax torsk fisk räkor tonfiskfilé sill kaviar leverpastej kalkon pålägg hamburgare pulled pork tofu
-    meat mince beef chicken sausage sausages ham turkey steak pork fish salmon cod shrimp prawns meatballs`,
+    | meat mince beef chicken sausage sausages ham turkey steak pork fish salmon cod shrimp prawns meatballs`,
   dairy: `mjölk fil filmjölk yoghurt yogurt kvarg ost färskost hushållsost prästost herrgårdsost riven ost mozzarella fetaost halloumi
     smör margarin bregott grädde vispgrädde matlagningsgrädde gräddfil crème fraiche creme fraiche keso ägg havremjölk havredryck
     jäst laktosfri mjölk pudding risifrutti
-    milk cheese butter cream eggs egg cottage cheese sour cream cream cheese`,
+    | milk cheese butter cream eggs egg cottage cheese sour cream cream cheese`,
   pantry: `pasta spaghetti makaroner nudlar ris mjöl vetemjöl socker strösocker florsocker salt peppar svartpeppar krydda kryddor
     olja olivolja rapsolja vinäger ketchup senap majonnäs sås pastasås soja sojasås buljong soppa krossade tomater tomatpuré
     kikärtor bönor linser majs tonfisk flingor müsli musli granola havregryn cornflakes sylt marmelad honung nutella
     jordnötssmör mandelsmör kakao bakpulver vaniljsocker tacoskal tacokrydda salsa couscous bulgur pesto kokosmjölk pannkaksmix
-    rice noodles macaroni flour sugar spices oil vinegar mustard mayonnaise sauce soup beans lentils corn tuna cereal oats
+    | rice noodles macaroni flour sugar spices oil vinegar mustard mayonnaise sauce soup beans lentils corn tuna cereal oats
     oatmeal jam honey peanut butter coconut milk baking powder black pepper`,
   snacks: `chips popcorn godis choklad chokladkaka kakor kex nötter jordnötter cashewnötter ostbågar lösgodis lakrits tuggummi
     dipp dippmix russin digestive ballerina kexchoklad proteinbar
-    crisps candy sweets chocolate cookies biscuits crackers nuts gum raisins`,
+    | crisps candy sweets chocolate cookies biscuits crackers nuts gum raisins`,
   drinks: `läsk cola coca-cola pepsi fanta sprite juice saft vatten mineralvatten kolsyrat vatten kaffe te öl vin cider energidryck
     smoothie loka ramlösa festis apelsinjuice iste
-    soda water coffee tea beer wine lemonade squash drink drink`,
+    | soda water coffee tea beer wine lemonade squash drink drink`,
   hygiene: `schampo shampo balsam tvål duschkräm duschtvål tandkräm tandborste tandborstar tandtråd munskölj deodorant deo bindor
     tamponger trosskydd rakhyvel rakhyvlar raklödder hudkräm handkräm ansiktskräm solkräm bomull tops smink mascara hårspray
     våtservetter cerat läppbalsam blöjor
-    shampoo conditioner soap toothpaste toothbrush floss mouthwash pads tampons razor razors lotion sunscreen cotton makeup wipes
+    | shampoo conditioner soap toothpaste toothbrush floss mouthwash pads tampons razor razors lotion sunscreen cotton makeup wipes
     diapers nappies`,
   pharmacy: `alvedon ipren panodil medicin värktabletter plåster vitaminer vitamin d-vitamin nässpray halstabletter allergitabletter
     resorb salva omeprazol
-    medicine painkillers paracetamol ibuprofen plasters band-aid vitamins`,
+    | medicine painkillers paracetamol ibuprofen plasters band-aid vitamins`,
   household: `toapapper toalettpapper hushållspapper diskmedel tvättmedel sköljmedel disktrasa diskborste diskmaskinstabletter
     maskindiskmedel soppåsar sopsäckar plastpåsar fryspåsar bakplåtspapper aluminiumfolie plastfolie servetter allrengöring
     rengöringsmedel fönsterputs svamp disk glödlampa glödlampor batterier tändstickor ljus värmeljus kaffefilter näsdukar
-    toilet paper kitchen roll paper towels detergent dish soap fabric softener bin bags trash bags foil
+    | toilet paper kitchen roll paper towels detergent dish soap fabric softener bin bags trash bags foil
     napkins cleaner bulb bulbs batteries candles tissues coffee filters`,
   pets: `foder kattfoder hundfoder veterinärfoder kattmat hundmat kattsand hundgodis kattgodis fågelmat hö
-    cat food dog food cat litter pet food`,
+    | cat food dog food cat litter pet food`,
   things: `strumpor kalsonger trosor tröja byxor skor mössa vantar penna pennor block anteckningsbok tejp lim laddare hörlurar
     present bok leksak garn
-    socks underwear shirt trousers shoes hat gloves pen pens pencil notebook tape glue charger headphones gift book toy yarn`,
+    | socks underwear shirt trousers shoes hat gloves pen pens pencil notebook tape glue charger headphones gift book toy yarn`,
   frozen: `glass pizza fryspizza pommes pommes frites fiskpinnar frysta bär frysta grönsaker piroger isbitar glasspinnar
-    ice cream fries fish fingers popsicles ice cubes`,
+    | ice cream fries fish fingers popsicles ice cubes`,
 };
 
 export const norm = s => String(s ?? '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
 
 const DICT = new Map();
 for (const [section, words] of Object.entries(WORDS))
-  for (const w of words.split(/[ \n\t]+/)) if (w) DICT.set(w.replace(/ /g, ' '), section);
+  for (const w of words.split(/[ \n\t|]+/)) if (w) DICT.set(w.replace(/ /g, ' '), section);
 const KEYS = [...DICT.keys()].sort((a, b) => b.length - a.length);
-export const COMMON_WORDS = [...DICT.keys()];
+/** Words to suggest while typing, in one language at a time. */
+export const COMMON_WORDS = Object.fromEntries(['sv', 'en'].map((lang, n) =>
+  [lang, Object.values(WORDS).flatMap(words => words.split('|')[n].split(/[ \n\t]+/)).filter(Boolean).map(w => w.replace(/\u00a0/g, ' '))]));
 
 /** Which shop section a product belongs in. 'other' when unknown. */
 export function categorise(name) {

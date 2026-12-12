@@ -1,8 +1,9 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOp, bySection, categorise, emptyState, parseInput, productOf, SECTIONS, storesOf } from '../docs/core.js';
+import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, parseInput, productOf, SECTIONS, storesOf } from '../docs/core.js';
 import { seal, unseal } from '../docs/login.js';
 import { Store } from '../docs/store.js';
+import { TEXT } from '../docs/text.js';
 import { startDev } from '../scripts/dev.js';
 
 const dev = await startDev();
@@ -26,6 +27,14 @@ test('products land in the right section, in Swedish and English', () => {
     leverpastej: 'meat', 'Ketchup Heinz': 'pantry', pastasås: 'pantry', hamburgerbröd: 'bakery', frost: 'other', xyzzy: 'other',
   };
   for (const [name, section] of Object.entries(cases)) assert.equal(categorise(name), section, name);
+});
+
+test('suggestions are in one language, and every text exists in both', () => {
+  assert.ok(COMMON_WORDS.sv.includes('mjölk') && !COMMON_WORDS.sv.includes('milk'));
+  assert.ok(COMMON_WORDS.en.includes('milk') && !COMMON_WORDS.en.includes('mjölk'));
+  assert.equal(categorise('|'), 'other');
+  assert.deepEqual(Object.keys(TEXT.sv).sort(), Object.keys(TEXT.en).sort());
+  assert.deepEqual(Object.keys(TEXT.sv.sections), Object.keys(TEXT.en.sections));
 });
 
 test('amounts and several items in one go', () => {
