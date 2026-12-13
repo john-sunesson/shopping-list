@@ -68,6 +68,12 @@ header .icon { color: #fff; }
 .bag .state { color: var(--green); font-weight: 650; }
 .missing .state { color: var(--red); font-weight: 650; }
 
+.cost { display: block; font-size: 18px; color: var(--ink); white-space: nowrap; }
+.total { display: flex; align-items: center; gap: 10px; padding: 14px 0; font-size: 20px; }
+.total > b { flex: none; }
+.price { flex: none; max-width: 92px; padding: 6px 10px; font-size: 16px; line-height: 1.2; margin-left: 8px; }
+.price.none { color: var(--soft); border-style: dashed; }
+
 .stores { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
 .stores p { width: 100%; font-weight: 600; }
 .stores button { overflow-wrap: anywhere; text-align: start; }
@@ -96,7 +102,7 @@ nav [aria-current=page] { color: var(--blue); font-weight: 700; box-shadow: inse
 
 dialog { color: inherit; background: var(--bg); border: 0; border-radius: 16px; width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - 32px); padding: 18px; overflow-y: auto; }
 dialog::backdrop { background: #000a; }
-dialog[open]:not(#item), #item-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+dialog[open]:not(#item, #price), #item-form, #price-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 #item-form > label, .label { font-weight: 600; margin-top: 8px; }
 #item-form > .check { font-weight: 400; }
 .stepper { display: flex; align-items: center; gap: 8px; }
@@ -107,7 +113,10 @@ dialog[open]:not(#item), #item-form { display: grid; grid-template-columns: minm
 .photo .button { display: inline-flex; align-items: center; }
 #i-file { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; padding: 0; }
 #i-file:focus-visible + .button { outline: 3px solid var(--blue); }
-#i-msg:empty, #s-msg:empty { display: none; }
+#p-title { overflow-wrap: anywhere; }
+#p-price { font-size: 24px; }
+#p-msg { color: var(--red); }
+#i-msg:empty, #p-msg:empty, #s-msg:empty { display: none; }
 #install { display: grid; gap: 8px; }
 #s-msg { overflow-wrap: anywhere; }
 #settings li { display: flex; align-items: center; border-bottom: 1px solid var(--line); padding: 4px 0; }

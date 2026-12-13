@@ -1,4 +1,4 @@
-import { bySection, COMMON_WORDS, isUsual, norm, onList, parseInput, productOf, SECTIONS, storesOf } from './core.js';
+import { bySection, COMMON_WORDS, expected, isUsual, norm, onList, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from './core.js';
 import { unseal } from './login.js';
 import { newId, Store } from './store.js';
 import { TEXT } from './text.js';
@@ -138,6 +138,9 @@ const thumb = i => (i.photo ? `<img class="thumb" data-photo="${esc(i.photo)}" a
 const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const TICK = `<span class="tick">${icon('M5 13l5 5 9-11')}</span>`;
 
+// Whole kronor without decimals: "90 kr", "18,90 kr".
+const kr = n => `${n.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}\u00a0kr`;
+
 const storeOf = i => i.store ?? '';
 /** The store being shopped in; back to the usual shop when nothing is left for a special one. */
 const currentStore = () => (store.state.items.some(i => storeOf(i) === shopStore) ? shopStore : '');
@@ -166,11 +169,21 @@ function render() {
     <button ${editUsual ? `data-act="drop-usual" aria-label="${esc(T.dropUsual(k.name))}"` : `data-act="usual" aria-pressed="${!!onList(s, k.name)}"`} data-name="${esc(k.name)}">${thumb(k)}<span class="text">${esc(k.name)}${k.store ? `<span class="note">${esc(k.store)}</span>` : ''}</span>${editUsual ? `<span class="cross">${icon('M6 6l12 12M18 6L6 18')}</span>` : TICK}</button>`).join('')}</div>
     ${usual.length > 12 ? `<button data-act="show-all">${showAll ? T.showLess : T.showMore}</button>` : ''}`);
 
+  const total = expected(s);
+  const sum = !total.sum ? '' : `<div class="total"><span class="text"><b>${T.total}</b>${total.unknown ? `<span class="note">${T.noPrice(total.unknown)}</span>` : ''}</span><b>${kr(total.sum)}</b></div>`;
+  const rowPrice = i => {
+    const price = priceOf(s, i.name);
+    return price ? `<b class="cost">${kr(i.qty * price)}</b>` : '';
+  };
   draw('mine', `<h2>${T.mine}</h2>` + (!s.items.length ? `<p>${T.empty}</p>` : `<ul>${s.items.map(i => `
     <li class="${i.state}"><button data-act="details" data-id="${esc(i.id)}">${thumb(i)}
       <span class="text"><span class="name">${qty(i)}${esc(i.name)}</span>${i.note ? `<span class="note">${esc(i.note)}</span>` : ''}${i.store ? `<span class="note">${esc(T.onlyAt(i.store))}</span>` : ''}</span>
-      <span class="state">${T[i.state]}</span></button></li>`).join('')}</ul>`));
+      <span class="state">${rowPrice(i)}${T[i.state]}</span></button></li>`).join('')}</ul>${sum}`));
 
+  const priceButton = i => {
+    const price = priceOf(s, i.name);
+    return `<button class="price${price ? '' : ' none'}" data-act="price" data-id="${esc(i.id)}" aria-label="${esc(T.priceFor(i.name))}${price ? ': ' + kr(price) : ''}">${price ? kr(price) + (i.qty > 1 ? T.each : '') : T.price}</button>`;
+  };
   const shopRow = i => `
     <li class="${i.state}"><button class="tap" data-act="bag" data-id="${esc(i.id)}" aria-pressed="${i.state === 'bag'}">
       <span class="box">${TICK}</span>${thumb(i)}
@@ -178,6 +191,7 @@ function render() {
         ${i.note ? `<span class="note">${esc(i.note)}</span>` : ''}
         ${i.swap ? `<span class="swap ${i.swap}">${T.swap[i.swap]}</span>` : ''}
         ${i.state === 'missing' ? `<span class="note">${T.missing}</span>` : i.missed && i.state === 'need' ? `<span class="note">${T.missed}</span>` : ''}</span></button>
+      ${priceButton(i)}
       <button class="icon" data-act="details" data-id="${esc(i.id)}" aria-label="${esc(T.details(i.name))}">${icon('M5 12h.01M12 12h.01M19 12h.01')}</button></li>`;
   const picker = !stores.length ? '' : `<div class="stores"><p>${T.whichStore}</p>${['', ...stores].map(name => `
     <button data-act="store" data-store="${esc(name)}" aria-pressed="${name === here}">${esc(name || T.anyStore)} (${s.items.filter(i => storeOf(i) === name && i.state !== 'bag').length})</button>`).join('')}</div>`;
@@ -313,6 +327,24 @@ $('i-file').addEventListener('change', async e => {
   } catch { if (editing === mine) $('i-msg').textContent = T.photoFail; }
 });
 
+// ---- What it should cost -------------------------------------------------
+
+// Made here and not in index.html, so it works even with a saved copy of an older page.
+document.body.insertAdjacentHTML('beforeend', `<dialog id="price" aria-labelledby="p-title"><form id="price-form" method="dialog">
+  <h2 id="p-title"></h2>
+  <label for="p-price" data-t="priceEach"></label>
+  <input id="p-price" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength="12">
+  <p id="p-msg" role="alert"></p>
+  <button class="primary" data-t="save"></button>
+  <button type="button" data-act="close" data-t="cancel"></button>
+</form></dialog>`);
+let pricing = null;
+$('price-form').addEventListener('submit', e => {
+  const price = parsePrice($('p-price').value);
+  if (price === null) { e.preventDefault(); $('p-msg').textContent = T.priceWrong; return; }
+  if (price !== pricing.was) store.change({ type: 'price', name: pricing.name, price });
+});
+
 // ---- Taps ----------------------------------------------------------------
 
 function takeOff(item) {
@@ -342,6 +374,17 @@ const actions = {
     say(T.droppedUsual(name), [{ type: 'fav', name, fav: true }]);
   },
   'show-all'() { showAll = !showAll; render(); },
+  price(el) {
+    const item = itemById(el.dataset.id);
+    if (!item) return;
+    pricing = { name: item.name, was: priceOf(store.state, item.name) };
+    $('p-title').textContent = T.priceFor(item.name);
+    $('p-price').value = pricing.was ? String(pricing.was).replace('.', lang === 'sv' ? ',' : '.') : '';
+    $('p-msg').textContent = '';
+    $('price').showModal();
+    $('p-price').focus();
+    $('p-price').select();
+  },
   details(el) { openItem(el.dataset.id); },
   store(el) { shopStore = el.dataset.store; saved.set('store', shopStore); render(); scrollTo(0, 0); },
   bag(el) {

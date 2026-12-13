@@ -107,6 +107,13 @@ export function parseInput(text) {
   }).filter(x => x.name);
 }
 
+/** "18,90 kr" -> 18.9. Nothing typed -> 0 (no price). Not a price -> null. */
+export function parsePrice(text) {
+  const t = String(text).toLowerCase().replace(/\s|kr|sek/g, '').replace(/:-$/, '').replace(/[,:]/, '.');
+  if (!t) return 0;
+  return /^\d{1,5}(\.\d{1,2})?$/.test(t) ? +t : null;
+}
+
 export const emptyState = () => ({ items: [], known: {}, order: [...SECTIONS] });
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -137,6 +144,14 @@ const productKey = name => 'p:' + norm(name);
 export const productOf = (state, name) => state.known[productKey(name)];
 /** Shown among the things often bought: chosen, or bought again, and not taken away. */
 export const isUsual = known => !!known && !known.hidden && (known.fav || known.count >= 2);
+/** What one of it is expected to cost, 0 when nobody has said. Kept with the product, so it is there next time. */
+export const priceOf = (state, name) => productOf(state, name)?.price || 0;
+/** What the list is expected to cost, without what the shop does not have. */
+export function expected(state) {
+  const items = state.items.filter(i => i.state !== 'missing');
+  const sum = items.reduce((n, i) => n + i.qty * priceOf(state, i.name), 0);
+  return { sum: Math.round(sum * 100) / 100, unknown: items.filter(i => !priceOf(state, i.name)).length };
+}
 export const onList = (state, name) => state.items.find(i => i.state !== 'bag' && norm(i.name) === norm(name));
 
 // Products are remembered with their details, so adding one again needs one tap.
@@ -176,11 +191,12 @@ export function applyOp(state, op) {
       const renamed = c.name && norm(c.name) !== norm(item.name);
       if (renamed && onList(state, c.name)) delete c.name;
       const old = productOf(state, item.name);
+      const price = renamed && c.name ? priceOf(state, c.name) || priceOf(state, item.name) : 0;
       // A misspelling that was only ever added once should not linger in the suggestions.
       if (renamed && c.name && old && old.count <= 1 && !old.fav) delete state.known[productKey(item.name)];
       if (renamed && c.name && !c.section) c.section = productOf(state, c.name)?.section ?? categorise(c.name);
       Object.assign(item, c);
-      remember(state, item, renamed && c.name ? { count: (productOf(state, c.name)?.count ?? 0) + 1, last: Number(op.at) || 0 } : {});
+      remember(state, item, renamed && c.name ? { count: (productOf(state, c.name)?.count ?? 0) + 1, last: Number(op.at) || 0, ...(price && { price }) } : {});
       return;
     }
     case 'state':
@@ -204,6 +220,17 @@ export function applyOp(state, op) {
       // Taking it away only hides the button; the note, photo and store are kept for next time.
       if (k) { k.hidden = !op.fav; if (op.fav && k.count < 2) k.fav = true; }
       else if (op.fav) remember(state, { name: c.name, note: '', swap: '', photo: '', section: categorise(c.name) }, { fav: true });
+      return;
+    }
+    case 'price': {
+      const price = Math.round(+op.price * 100) / 100;
+      if (!(price >= 0 && price < 1e5)) return;
+      const onIt = state.items.find(i => norm(i.name) === norm(op.name));
+      // Forgotten in the menu but still on the list: remember it again.
+      if (!productOf(state, op.name) && onIt) remember(state, onIt);
+      const k = productOf(state, op.name);
+      if (!k) return;
+      if (price) k.price = price; else delete k.price;
       return;
     }
     case 'forget':

@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, isUsual, parseInput, productOf, SECTIONS, storesOf } from '../docs/core.js';
+import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, expected, isUsual, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from '../docs/core.js';
 import { seal, unseal } from '../docs/login.js';
 import { Store } from '../docs/store.js';
 import { TEXT } from '../docs/text.js';
@@ -97,6 +97,34 @@ test('something can be taken away from the often bought, and its details are kep
   assert.ok(!isUsual(productOf(s, 'Oboy')), 'stays away when bought again');
   applyOp(s, { type: 'fav', name: 'Oboy', fav: true });
   assert.ok(isUsual(productOf(s, 'Oboy')));
+});
+
+test('prices can be typed the way people write them', () => {
+  const cases = { '18,90': 18.9, '18.90 kr': 18.9, 18: 18, '18:50': 18.5, '20:-': 20, '1 299': 1299, '': 0, ' ': 0, dyrt: null, '-5': null, '1,234': null };
+  for (const [text, price] of Object.entries(cases)) assert.equal(parsePrice(text), price, text);
+});
+
+test('a price stays with the product: next time, after a rename, and when forgotten in the menu', () => {
+  const s = make(add('item-1', 'Mjölk'), { type: 'price', name: 'mjölk', price: 18.9 }, { type: 'remove', id: 'item-1' }, add('item-2', 'Mjölk'));
+  assert.equal(priceOf(s, 'Mjölk'), 18.9);
+  applyOp(s, { type: 'edit', id: 'item-2', patch: { note: 'Röd' } });
+  assert.equal(priceOf(s, 'Mjölk'), 18.9);
+  applyOp(s, { type: 'edit', id: 'item-2', patch: { name: 'Lättmjölk' } });
+  assert.equal(priceOf(s, 'Lättmjölk'), 18.9);
+  applyOp(s, { type: 'forget', name: 'Lättmjölk' });
+  applyOp(s, { type: 'price', name: 'Lättmjölk', price: 17 });
+  assert.equal(priceOf(s, 'Lättmjölk'), 17);
+  for (const price of [-1, 'x', 1e9, undefined]) applyOp(s, { type: 'price', name: 'Lättmjölk', price });
+  assert.equal(priceOf(s, 'Lättmjölk'), 17);
+  applyOp(s, { type: 'price', name: 'Lättmjölk', price: 0 });
+  assert.ok(!('price' in productOf(s, 'Lättmjölk')));
+});
+
+test('the expected total counts amounts, and says how many have no price', () => {
+  const s = make(add('item-1', 'Mjölk', { qty: 3 }), add('item-2', 'Bröd'), add('item-3', 'Ost'), add('item-4', 'Te'),
+    { type: 'price', name: 'Mjölk', price: 18.9 }, { type: 'price', name: 'Ost', price: 80 }, { type: 'price', name: 'Te', price: 30.1 },
+    { type: 'state', id: 'item-3', state: 'missing' }, { type: 'state', id: 'item-4', state: 'bag' });
+  assert.deepEqual(expected(s), { sum: 86.8, unknown: 1 });
 });
 
 test('finishing in one store leaves the other stores alone', () => {
