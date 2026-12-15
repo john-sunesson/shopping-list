@@ -74,6 +74,14 @@ header .icon { color: #fff; }
 .price { flex: none; max-width: 92px; padding: 6px 10px; font-size: 16px; line-height: 1.2; margin-left: 8px; }
 .price.none { color: var(--soft); border-style: dashed; }
 
+.soft { color: var(--soft); }
+#open-history { margin-bottom: 8px; }
+#h-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.trips button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: start; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 0; min-height: 60px; background: none; }
+.trip li { border-bottom: 1px solid var(--line); }
+.trip .check { min-height: 56px; padding: 6px 0; }
+.trip .check:has(:disabled) { color: var(--soft); }
+
 .stores { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; }
 .stores p { width: 100%; font-weight: 600; }
 .stores button { overflow-wrap: anywhere; text-align: start; }

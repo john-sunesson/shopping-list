@@ -152,6 +152,13 @@ export function expected(state) {
   const sum = items.reduce((n, i) => n + i.qty * priceOf(state, i.name), 0);
   return { sum: Math.round(sum * 100) / 100, unknown: items.filter(i => !priceOf(state, i.name)).length };
 }
+/** Earlier shopping trips, newest first. Lists saved before trips existed have none. */
+export const tripsOf = state => [...(state.trips ?? [])].reverse();
+export const tripTotal = trip => {
+  const sum = trip.items.reduce((n, i) => n + i.qty * (i.price || 0), 0);
+  return { sum: Math.round(sum * 100) / 100, unknown: trip.items.filter(i => !i.price).length };
+};
+const MAX_TRIPS = 100;
 export const onList = (state, name) => state.items.find(i => i.state !== 'bag' && norm(i.name) === norm(name));
 
 // Products are remembered with their details, so adding one again needs one tap.
@@ -208,6 +215,14 @@ export function applyOp(state, op) {
     case 'finish': {
       // Only what this phone saw in the bag; what was not found stays for next time.
       const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
+      // What was bought, with what it was expected to cost then, is kept as a trip.
+      const bought = state.items.filter(i => i.state === 'bag' && ids.has(i.id));
+      if (bought.length) {
+        state.trips = [...(state.trips ?? []), {
+          id: String(op.op ?? 'trip-' + (Number(op.at) || 0)), at: Number(op.at) || 0, store: str(op.store, 40),
+          items: bought.map(i => ({ name: i.name, qty: i.qty, price: priceOf(state, i.name) })),
+        }].slice(-MAX_TRIPS);
+      }
       state.items = state.items.filter(i => !(i.state === 'bag' && ids.has(i.id)));
       // "Not found" is only settled for the store that was visited.
       for (const i of state.items) if (i.state === 'missing' && (op.store === undefined || (i.store ?? '') === op.store)) Object.assign(i, { state: 'need', missed: true });
@@ -233,6 +248,9 @@ export function applyOp(state, op) {
       if (price) k.price = price; else delete k.price;
       return;
     }
+    case 'forget-trip':
+      if (state.trips) state.trips = state.trips.filter(t => t.id !== op.trip);
+      return;
     case 'forget':
       delete state.known[productKey(op.name)];
       return;

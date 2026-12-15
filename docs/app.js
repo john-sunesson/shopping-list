@@ -1,4 +1,4 @@
-import { bySection, COMMON_WORDS, expected, isUsual, norm, onList, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from './core.js';
+import { bySection, COMMON_WORDS, expected, tripsOf, tripTotal, isUsual, norm, onList, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from './core.js';
 import { unseal } from './login.js';
 import { newId, Store } from './store.js';
 import { TEXT } from './text.js';
@@ -205,6 +205,9 @@ function render() {
 
   const mover = (n, by, label, off, path) =>
     `<button class="icon" data-act="move" data-n="${n}" data-by="${by}" aria-label="${label}" ${off ? 'disabled' : ''}>${icon(path)}</button>`;
+  if ($('history').open) drawHistory();
+  $('open-history').textContent = T.history;
+
   draw('s-order', s.order.map((section, n) => {
     const name = T.sections[section];
     return `<li><span>${name}</span>${mover(n, -1, T.up(name), n === 0, 'M6 15l6-6 6 6')}${mover(n, 1, T.down(name), n === s.order.length - 1, 'M6 9l6 6 6-6')}</li>`;
@@ -327,6 +330,50 @@ $('i-file').addEventListener('change', async e => {
   } catch { if (editing === mine) $('i-msg').textContent = T.photoFail; }
 });
 
+// ---- Earlier shopping ----------------------------------------------------
+
+// Made here and not in index.html, so it works even with a saved copy of an older page.
+document.body.insertAdjacentHTML('beforeend', '<dialog id="history" aria-labelledby="h-title"><div id="h-body"></div></dialog>');
+$('settings').querySelector('h2').insertAdjacentHTML('afterend', '<button id="open-history" data-act="history"></button>');
+let trip = null; // the one being looked at, or null for all of them
+
+const when = at => !at ? '' : new Date(at).toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', {
+  weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+const totalLine = (label, t) => !t.sum && !t.unknown ? '' : `<div class="total"><span class="text"><b>${label}</b>${t.unknown ? `<span class="note">${T.noPrice(t.unknown)}</span>` : ''}</span><b>${t.sum ? kr(t.sum) : ''}</b></div>`;
+
+function drawHistory() {
+  const trips = tripsOf(store.state);
+  const t = trip && trips.find(x => x.id === trip);
+  if (!t) {
+    trip = null;
+    draw('h-body', `<h2 id="h-title">${T.history}</h2><p class="soft">${trips.length ? T.historyText : T.noTrips}</p>
+      <ul class="trips">${trips.map(x => { const sum = tripTotal(x).sum; return `<li><button data-act="trip" data-trip="${esc(x.id)}">
+        <span class="text"><span class="name">${esc(when(x.at))}</span><span class="note">${esc(x.store || T.anyStore)} · ${T.things(x.items.length)}</span></span>
+        ${sum ? `<b class="cost">${kr(sum)}</b>` : ''}</button></li>`; }).join('')}</ul>
+      <button class="primary" data-act="close" data-t="done">${T.done}</button>`);
+    return;
+  }
+  const rows = t.items.map((i, n) => {
+    const there = !!onList(store.state, i.name);
+    return `<li><label class="check"><input type="checkbox" data-n="${n}" ${there ? 'disabled' : 'checked'}>
+      <span class="text"><span class="name">${qty(i)}${esc(i.name)}</span>${there ? `<span class="note">${T.onListNow}</span>` : ''}</span>
+      ${i.price ? `<b class="cost">${kr(i.qty * i.price)}</b>` : ''}</label></li>`;
+  }).join('');
+  draw('h-body', `<h2 id="h-title">${esc(when(t.at))}</h2><p class="soft">${esc(t.store || T.anyStore)}</p>
+    <ul class="trip">${rows}</ul>${totalLine(T.tripSum, tripTotal(t))}
+    <p class="soft">${T.tripPick}</p>
+    <button class="primary" data-act="trip-add" id="trip-add"></button>
+    <button data-act="trip-back">${T.back}</button>
+    <button class="danger" data-act="trip-forget">${T.tripForget}</button>`);
+  countPicked();
+}
+function countPicked() {
+  const n = $('h-body').querySelectorAll('input:checked').length;
+  $('trip-add').textContent = T.tripAdd(n);
+  $('trip-add').disabled = !n;
+}
+
 // ---- What it should cost -------------------------------------------------
 
 // Made here and not in index.html, so it works even with a saved copy of an older page.
@@ -384,6 +431,33 @@ const actions = {
     $('price').showModal();
     $('p-price').focus();
     $('p-price').select();
+  },
+  history() { trip = null; drawn.delete('h-body'); drawHistory(); $('history').showModal(); $('history').scrollTop = 0; },
+  trip(el) { trip = el.dataset.trip; drawHistory(); $('history').scrollTop = 0; },
+  'trip-back'() { trip = null; drawHistory(); $('history').scrollTop = 0; },
+  'trip-add'() {
+    const t = tripsOf(store.state).find(x => x.id === trip);
+    if (!t) return;
+    const added = [], undo = [];
+    for (const box of $('h-body').querySelectorAll('input:checked')) {
+      const i = t.items[+box.dataset.n];
+      if (!i || onList(store.state, i.name)) continue;
+      const id = newId();
+      store.change({ type: 'add', id, name: productOf(store.state, i.name)?.name ?? i.name, qty: i.qty });
+      added.push(i.name);
+      undo.push({ type: 'remove', id });
+    }
+    $('history').close();
+    $('settings').close();
+    tab = 'add'; saved.set('tab', tab); render(); scrollTo(0, 0); keepAwake();
+    if (added.length) say(T.added(added.join(', ')), undo);
+  },
+  'trip-forget'() {
+    const t = tripsOf(store.state).find(x => x.id === trip);
+    if (!t || !confirm(T.tripForgetQ(when(t.at)))) return;
+    store.change({ type: 'forget-trip', trip: t.id });
+    trip = null;
+    drawHistory();
   },
   details(el) { openItem(el.dataset.id); },
   store(el) { shopStore = el.dataset.store; saved.set('store', shopStore); render(); scrollTo(0, 0); },
@@ -447,6 +521,7 @@ document.addEventListener('change', e => {
     $('i-newstore').hidden = e.target.value !== NEW_STORE;
     if (!$('i-newstore').hidden) $('i-newstore').focus();
   }
+  if (e.target.closest?.('#h-body')) countPicked();
   if (e.target.id === 'hide-bag') { hideBag = e.target.checked; render(); }
   if (e.target.id === 's-lang') { lang = e.target.value; T = TEXT[lang]; saved.set('lang', lang); texts(); render(); }
 });

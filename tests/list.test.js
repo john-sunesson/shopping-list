@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, expected, isUsual, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from '../docs/core.js';
+import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, expected, tripsOf, tripTotal, isUsual, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from '../docs/core.js';
 import { seal, unseal } from '../docs/login.js';
 import { Store } from '../docs/store.js';
 import { TEXT } from '../docs/text.js';
@@ -125,6 +125,24 @@ test('the expected total counts amounts, and says how many have no price', () =>
     { type: 'price', name: 'Mjölk', price: 18.9 }, { type: 'price', name: 'Ost', price: 80 }, { type: 'price', name: 'Te', price: 30.1 },
     { type: 'state', id: 'item-3', state: 'missing' }, { type: 'state', id: 'item-4', state: 'bag' });
   assert.deepEqual(expected(s), { sum: 86.8, unknown: 1 });
+});
+
+test('finishing keeps what was bought, with its price then, as a trip', () => {
+  const s = make(add('item-1', 'Mjölk', { qty: 2 }), add('item-2', 'Bröd'), add('item-3', 'Ost'), { type: 'price', name: 'Mjölk', price: 18.9 },
+    { type: 'state', id: 'item-1', state: 'bag' }, { type: 'state', id: 'item-2', state: 'bag' }, { type: 'state', id: 'item-3', state: 'missing' },
+    { type: 'finish', store: '', ids: ['item-1', 'item-2'], op: 'op-1', at: 1000 });
+  assert.deepEqual(tripsOf(s), [{ id: 'op-1', at: 1000, store: '', items: [{ name: 'Mjölk', qty: 2, price: 18.9 }, { name: 'Bröd', qty: 1, price: 0 }] }]);
+  assert.deepEqual(tripTotal(tripsOf(s)[0]), { sum: 37.8, unknown: 1 });
+  applyOp(s, { type: 'price', name: 'Mjölk', price: 25 });
+  assert.equal(tripsOf(s)[0].items[0].price, 18.9, 'an old trip keeps its old price');
+  applyOp(s, { type: 'finish', store: '', ids: [], op: 'op-2' });
+  assert.equal(tripsOf(s).length, 1, 'nothing bought, nothing saved');
+  for (let n = 0; n < 120; n++) applyOp(s, add('item-x' + n, 'Te'), { type: 'state', id: 'item-x' + n, state: 'bag' }) || applyOp(s, { type: 'state', id: 'item-x' + n, state: 'bag' }) || applyOp(s, { type: 'finish', ids: ['item-x' + n], op: 'trip-' + n });
+  assert.equal(tripsOf(s).length, 100);
+  assert.equal(tripsOf(s)[0].id, 'trip-119');
+  applyOp(s, { type: 'forget-trip', trip: 'trip-119' });
+  assert.equal(tripsOf(s)[0].id, 'trip-118');
+  assert.deepEqual(tripsOf(emptyState()), []);
 });
 
 test('finishing in one store leaves the other stores alone', () => {
