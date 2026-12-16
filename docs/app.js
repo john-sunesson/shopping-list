@@ -78,7 +78,7 @@ function open() {
   });
   render();
   keepAwake();
-  const tick = () => { if (!document.hidden) store.sync(); };
+  const tick = () => { if (!document.hidden) { store.sync(); checkVersion(); } };
   tick();
   setInterval(tick, 5000);
   addEventListener('online', tick);
@@ -229,6 +229,8 @@ function render() {
     `<button class="icon" data-act="move" data-n="${n}" data-by="${by}" aria-label="${label}" ${off ? 'disabled' : ''}>${icon(path)}</button>`;
   if ($('history').open) drawHistory();
   $('open-history').textContent = T.history;
+  $('update').firstElementChild.textContent = T.newVersion;
+  $('update').lastElementChild.textContent = T.update;
 
   draw('s-order', s.order.map((section, n) => {
     const name = T.sections[section];
@@ -491,6 +493,7 @@ const actions = {
     // With ticked things hidden, a mistaken tap must be easy to take back.
     if (hideBag) say(`${item.name}: ${T.bag}`, [{ type: 'state', id: item.id, state: item.state }]);
   },
+  update() { location.reload(); }, // unsent changes are saved on the phone and come along
   undo() { const ops = undoOps ?? []; say(''); ops.forEach(op => store.change(op)); },
   less() { $('i-qty').textContent = Math.max(1, +$('i-qty').textContent - 1); },
   more() { $('i-qty').textContent = Math.min(99, +$('i-qty').textContent + 1); },
@@ -560,6 +563,21 @@ const installed = () => navigator.standalone === true || matchMedia('(display-mo
 function showInstall() { $('install').hidden = installed(); }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
 addEventListener('appinstalled', () => { $('install').hidden = true; });
+
+// A new version is fetched in the background; it is used once the page is opened again.
+document.querySelector('header').insertAdjacentHTML('beforeend', '<div id="update" role="status" hidden><span></span><button data-act="update"></button></div>');
+const sw = navigator.serviceWorker;
+const showUpdate = () => { $('update').hidden = false; };
+sw?.addEventListener('message', e => { if (e.data === 'new-version') showUpdate(); });
+// The worker itself was replaced, and brought new files with it. The very first one is no news.
+if (sw?.controller) sw.addEventListener('controllerchange', showUpdate);
+let nextCheck = Date.now() + 3000; // first let this page get all its files
+function checkVersion() {
+  if (Date.now() < nextCheck) return;
+  nextCheck = Date.now() + 5 * 60_000;
+  sw?.controller?.postMessage('check');
+  if (sw?.controller) sw.getRegistration().then(r => r?.update()).catch(() => {});
+}
 
 // On localhost saved copies would hide code changes; open /?sw to test offline use.
 if ('serviceWorker' in navigator && (location.hostname !== 'localhost' || location.search === '?sw')) navigator.serviceWorker.register('sw.js');

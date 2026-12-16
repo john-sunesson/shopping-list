@@ -41,6 +41,9 @@ header h1 { flex: 1; font-size: 22px; }
 header .icon { color: #fff; }
 #status { order: 3; width: 100%; font-size: 15px; }
 #status:not(:empty) { padding-bottom: 8px; }
+#update { order: 4; width: 100%; display: flex; align-items: center; gap: 12px; padding: 4px 16px 12px 0; }
+#update span { flex: 1; }
+#update button { background: #fff; color: #1f4e8c; border-color: #fff; font-weight: 650; }
 #add-view > * { padding: 16px; }
 
 #add-form { background: var(--panel); }
