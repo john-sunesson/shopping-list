@@ -74,6 +74,7 @@ header .icon { color: #fff; }
 .price { flex: none; max-width: 92px; padding: 6px 10px; font-size: 16px; line-height: 1.2; margin-left: 8px; }
 .price.none { color: var(--soft); border-style: dashed; }
 
+.bought { font-size: 15px; font-weight: 600; color: var(--green); }
 .soft { color: var(--soft); }
 #open-history { margin-bottom: 8px; }
 #h-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }

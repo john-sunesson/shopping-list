@@ -158,6 +158,8 @@ export const tripTotal = trip => {
   const sum = trip.items.reduce((n, i) => n + i.qty * (i.price || 0), 0);
   return { sum: Math.round(sum * 100) / 100, unknown: trip.items.filter(i => !i.price).length };
 };
+/** When something was last bought, 0 when no trip has it. */
+export const lastBought = (state, name) => tripsOf(state).find(t => t.items.some(i => norm(i.name) === norm(name)))?.at ?? 0;
 const MAX_TRIPS = 100;
 export const onList = (state, name) => state.items.find(i => i.state !== 'bag' && norm(i.name) === norm(name));
 

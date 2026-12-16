@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, expected, tripsOf, tripTotal, isUsual, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from '../docs/core.js';
+import { applyOp, bySection, categorise, COMMON_WORDS, emptyState, expected, lastBought, tripsOf, tripTotal, isUsual, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from '../docs/core.js';
 import { seal, unseal } from '../docs/login.js';
 import { Store } from '../docs/store.js';
 import { TEXT } from '../docs/text.js';
@@ -214,6 +214,64 @@ test('a save whose answer was lost is not counted twice', async () => {
   await again.sync();
   assert.equal(again.state.items.length, 1);
   assert.equal(productOf(again.state, 'Ost').count, 1);
+});
+
+test('a phone that slept in the middle of fetching shows the new list as soon as it is opened', async () => {
+  dev.files.clear();
+  const dad = phone(), kid = phone();
+  dad.change(add('item-1', 'Ostbågar'));
+  await dad.sync(); await kid.sync();
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason)));
+  const before = kid.sync();
+  globalThis.fetch = real;
+  dad.change({ type: 'state', id: 'item-1', state: 'bag' }); dad.change({ type: 'finish', ids: ['item-1'] });
+  await dad.sync();
+  const start = Date.now();
+  const opened = kid.resume();
+  assert.equal(kid.checked, false, 'known to be possibly old');
+  await Promise.all([opened, before]);
+  while (kid.running) await kid.running;
+  assert.deepEqual(names(kid), []);
+  assert.ok(kid.checked && kid.status === 'ok' && Date.now() - start < 2000);
+  assert.ok(lastBought(kid.state, 'ostbågar') > 0);
+  clearTimeout(dad.timer);
+});
+
+test('a save that is cut off when the phone sleeps is sent again and counts once', async () => {
+  dev.files.clear();
+  const a = phone();
+  await a.sync();
+  a.change(add('item-1', 'Te'));
+  clearTimeout(a.timer);
+  const real = globalThis.fetch;
+  let cut = true, arrived;
+  const saved = new Promise(r => { arrived = r; });
+  globalThis.fetch = async (url, o) => {
+    const res = await real(url, o);
+    if (o.method !== 'PUT' || !cut) return res;
+    cut = false; arrived(); // GitHub has it, but the answer never comes
+    return new Promise((_, no) => o.signal.addEventListener('abort', () => no(o.signal.reason)));
+  };
+  const first = a.sync();
+  await saved;
+  await Promise.all([a.resume(), first]);
+  globalThis.fetch = real;
+  assert.deepEqual([a.pending.length, a.state.items.length, productOf(a.state, 'Te').count], [0, 1, 1]);
+});
+
+test('one failed drawing does not stop the phone from fetching', async () => {
+  dev.files.clear();
+  const a = phone(), b = phone();
+  a.change(add('item-1', 'Te'));
+  await a.sync();
+  b.onChange = () => { throw new Error('drawing'); };
+  await b.sync().catch(() => {});
+  b.onChange = () => {};
+  a.change(add('item-2', 'Ris'));
+  await a.sync(); await b.sync();
+  assert.deepEqual(names(b), ['Ris', 'Te']);
+  clearTimeout(a.timer);
 });
 
 test('an expired key is reported, and the list stays visible', async () => {

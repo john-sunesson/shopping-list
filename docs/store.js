@@ -10,7 +10,7 @@ export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)),
 export class Store {
   /** login: {api, repo, token}. storage: localStorage-like. onChange(): something to redraw. */
   constructor(login, storage, onChange = () => {}) {
-    Object.assign(this, { login, storage, onChange, status: 'ok', etag: null, sha: undefined });
+    Object.assign(this, { login, storage, onChange, status: 'ok', checked: false, etag: null, sha: undefined });
     this.doc = this.load('doc') ?? newDoc();
     this.pending = this.load('pending') ?? [];
     this.refresh();
@@ -41,8 +41,11 @@ export class Store {
   }
 
   request(path, options = {}) {
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 20_000).unref?.();
+    if (path === 'list.json') this.stop = stop; // a photo being saved is never cut off
     return fetch(`${this.login.api}/repos/${this.login.repo}/contents/${path}`, {
-      cache: 'no-store', signal: AbortSignal.timeout(20_000), ...options,
+      cache: 'no-store', signal: stop.signal, ...options,
       headers: { authorization: `Bearer ${this.login.token}`, accept: 'application/vnd.github+json', ...options.headers },
     });
   }
@@ -50,10 +53,25 @@ export class Store {
   /** Fetch news and send what is waiting. Safe to call at any time. */
   async sync() {
     if (this.running) { this.again = true; return this.running; }
-    this.running = this.syncOnce().catch(() => this.setStatus('offline'));
-    await this.running;
-    this.running = null;
+    this.resumed = false;
+    this.running = this.syncOnce().catch(() => { if (!this.resumed) this.setStatus('offline'); });
+    // Whatever goes wrong, the next round must be able to start.
+    try { await this.running; } finally { this.running = null; }
     if (this.again) { this.again = false; return this.sync(); }
+  }
+
+  /** The page is in front again. A request from before the phone slept may never be answered, so ask anew.
+      Cutting off a save is safe: it is sent again and counts once. */
+  resume() {
+    this.checked = false; // until GitHub answers, the list may be old
+    if (this.running) { this.resumed = true; this.stop?.abort(); }
+    return this.sync();
+  }
+
+  isChecked() {
+    if (this.checked) return;
+    this.checked = true;
+    this.onChange();
   }
 
   async syncOnce() {
@@ -93,15 +111,15 @@ export class Store {
 
   async pull() {
     const res = await this.request('list.json', { headers: this.etag ? { 'if-none-match': this.etag } : {} });
-    if (res.status === 304) return true;
-    if (res.status === 404 && this.doc.rev === 0) { this.sha = undefined; return true; } // first use
+    if (res.status === 304) { this.isChecked(); return true; }
+    if (res.status === 404 && this.doc.rev === 0) { this.sha = undefined; this.isChecked(); return true; } // first use
     if (!res.ok) { this.setStatus(res.status === 401 || res.status === 404 ? 'login' : 'offline'); return false; }
     const file = await res.json();
     const doc = JSON.parse(new TextDecoder().decode(fromB64(file.content)));
     if (doc.rev < this.doc.rev) return !this.pending.length; // GitHub served an old copy; wait for the next round
     this.sha = file.sha;
     this.etag = res.headers.get('etag');
-    if (doc.rev !== this.doc.rev) this.accept(doc);
+    if (doc.rev !== this.doc.rev) { this.checked = true; this.accept(doc); } else this.isChecked();
     return true;
   }
 

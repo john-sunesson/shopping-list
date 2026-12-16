@@ -1,4 +1,4 @@
-import { bySection, COMMON_WORDS, expected, tripsOf, tripTotal, isUsual, norm, onList, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from './core.js';
+import { bySection, COMMON_WORDS, expected, tripsOf, tripTotal, isUsual, lastBought, norm, onList, parseInput, parsePrice, priceOf, productOf, SECTIONS, storesOf } from './core.js';
 import { unseal } from './login.js';
 import { newId, Store } from './store.js';
 import { TEXT } from './text.js';
@@ -82,7 +82,21 @@ function open() {
   tick();
   setInterval(tick, 5000);
   addEventListener('online', tick);
-  document.addEventListener('visibilitychange', () => { store.sync(); keepAwake(); });
+  waitForNews();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) store.sync(); else { store.resume(); waitForNews(); }
+    keepAwake();
+  });
+  addEventListener('pageshow', e => { if (e.persisted) { store.resume(); waitForNews(); } });
+}
+
+// Say so when the list on the screen may be old, but not for the usual split second.
+let slow = false;
+function waitForNews() {
+  slow = false;
+  render();
+  clearTimeout(waitForNews.timer);
+  waitForNews.timer = setTimeout(() => { slow = true; render(); }, 1000);
 }
 
 // The screen stays on while shopping.
@@ -142,6 +156,14 @@ const TICK = `<span class="tick">${icon('M5 13l5 5 9-11')}</span>`;
 const kr = n => `${n.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}\u00a0kr`;
 
 const storeOf = i => i.store ?? '';
+/** "Köpt i går" for a week, so nobody adds again what was just bought. */
+function boughtNote(name) {
+  const at = lastBought(store.state, name);
+  if (!at) return '';
+  const day = t => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+  const ago = day(Date.now()) - day(at);
+  return ago > 7 ? '' : T.bought(ago <= 0 ? T.today : ago === 1 ? T.yesterday : new Date(at).toLocaleDateString(lang === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' }));
+}
 /** The store being shopped in; back to the usual shop when nothing is left for a special one. */
 const currentStore = () => (store.state.items.some(i => storeOf(i) === shopStore) ? shopStore : '');
 
@@ -156,7 +178,7 @@ function render() {
   const items = s.items.filter(i => storeOf(i) === here);
   const inBag = items.filter(i => i.state === 'bag').length;
   $('heading').textContent = tab === 'shop' && items.length ? T.progress(inBag, items.length) : T.title;
-  $('status').textContent = store.status === 'offline' ? T.offline : store.status === 'login' ? T.loginOld : '';
+  $('status').textContent = store.status === 'offline' ? T.offline : store.status === 'login' ? T.loginOld : slow && !store.checked ? T.updating : '';
 
   // Favourites first, then what is bought again and again. Alphabetical, so
   // each thing keeps its place.
@@ -166,7 +188,7 @@ function render() {
   const shown = showAll ? usual : usual.slice(0, 12);
   draw('usual', !usual.length ? '' : `<div class="head"><h2>${T.usual}</h2><button data-act="edit-usual">${editUsual ? T.done : T.change}</button></div>
     <p>${editUsual ? T.usualEdit : T.usualHint}</p><div class="grid${editUsual ? ' editing' : ''}">${shown.map(k => `
-    <button ${editUsual ? `data-act="drop-usual" aria-label="${esc(T.dropUsual(k.name))}"` : `data-act="usual" aria-pressed="${!!onList(s, k.name)}"`} data-name="${esc(k.name)}">${thumb(k)}<span class="text">${esc(k.name)}${k.store ? `<span class="note">${esc(k.store)}</span>` : ''}</span>${editUsual ? `<span class="cross">${icon('M6 6l12 12M18 6L6 18')}</span>` : TICK}</button>`).join('')}</div>
+    <button ${editUsual ? `data-act="drop-usual" aria-label="${esc(T.dropUsual(k.name))}"` : `data-act="usual" aria-pressed="${!!onList(s, k.name)}"`} data-name="${esc(k.name)}">${thumb(k)}<span class="text">${esc(k.name)}${k.store ? `<span class="note">${esc(k.store)}</span>` : ''}${!onList(s, k.name) && boughtNote(k.name) ? `<span class="bought">${esc(boughtNote(k.name))}</span>` : ''}</span>${editUsual ? `<span class="cross">${icon('M6 6l12 12M18 6L6 18')}</span>` : TICK}</button>`).join('')}</div>
     ${usual.length > 12 ? `<button data-act="show-all">${showAll ? T.showLess : T.showMore}</button>` : ''}`);
 
   const total = expected(s);
